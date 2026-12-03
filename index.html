@@ -1261,7 +1261,7 @@
   <div class="modal" id="modal-content">
     <button class="modal-close" onclick="closeModalDirect()">✕</button>
     <div class="modal-date" id="modal-date"></div>
-    <div id="modal-events"></div>
+    <div class="day-grid-wrap"><div class="day-grid" id="modal-events"></div></div>
   </div>
 </div>
 
@@ -1638,27 +1638,75 @@ function openDayModal(dateStr, year, month, day, events) {
   document.getElementById('modal-date').textContent =
     `${year}年${monthNames[month]}${day}日（${dowNames[d.getDay()]}）`;
 
-  const evContainer = document.getElementById('modal-events');
-  evContainer.innerHTML = '';
+  const grid = document.getElementById('modal-events');
+  grid.innerHTML = '';
+
+  // 列定義: [ラベル, 学年key, 部key, 組key, cssクラス]
+  const COLS = [
+    ['1年\n午前', '1学年', '午前部', null,  'g1'],
+    ['1年\n午後', '1学年', '午後部', null,  'g1'],
+    ['1年\n全日', '1学年', '全日部', null,  'g1'],
+    ['2年午前\n1組', '2学年', '午前部', '1組', 'g2'],
+    ['2年午前\n2組', '2学年', '午前部', '2組', 'g2'],
+    ['2年\n午後', '2学年', '午後部', null,  'g2'],
+    ['3年午前\n1組', '3学年', '午前部', '1組', 'g3'],
+    ['3年午前\n2組', '3学年', '午前部', '2組', 'g3'],
+    ['3年\n午後', '3学年', '午後部', null,  'g3'],
+  ];
+  const JIGEN = ['1限目', '2限目'];
+
+  // eventsをキーで引けるMapに変換: "g|b|ku|j" -> ev
+  const evMap = {};
+  events.forEach(ev => {
+    const key = `${ev.g}|${ev.b}|${ev.ku||''}|${ev.j}`;
+    evMap[key] = ev;
+  });
 
   if (events.length === 0) {
-    evContainer.innerHTML = '<p style="color:var(--text-muted);font-size:13px">授業はありません</p>';
-  } else {
-    events.forEach(ev => {
-      const div = document.createElement('div');
-      div.className = `modal-event ${gakunenClass(ev.g)}`;
-      div.innerHTML = `
-        <div class="ev-time">${ev.j}　${getJigenTime(ev.j, ev.b)}　<span style='font-size:11px;opacity:0.7;'>第${getOccurrence(ev)}回</span></div>
-        <div class="ev-title">${ev.km}</div>
-        <div class="ev-meta">
-          <span class="meta-tag">👨‍🏫 ${ev.k||'未定'}</span>
-          <span class="meta-tag">${ev.g}</span>
-          <span class="meta-tag">${ev.b}</span>
-          ${ev.ku ? `<span class="meta-tag">${ev.ku}</span>` : ''}
-        </div>`;
-      evContainer.appendChild(div);
-    });
+    grid.style.display = 'block';
+    grid.innerHTML = '<p style="color:var(--text-muted);font-size:13px">授業はありません</p>';
+    document.getElementById('modal-overlay').classList.add('open');
+    return;
   }
+  grid.style.display = '';
+
+  // ヘッダー行: 空コーナー + 9列
+  const corner = document.createElement('div');
+  corner.className = 'day-grid-head';
+  grid.appendChild(corner);
+  COLS.forEach(([label,,,,cls]) => {
+    const h = document.createElement('div');
+    h.className = `day-grid-head ${cls}`;
+    h.style.whiteSpace = 'pre-line';
+    h.textContent = label;
+    grid.appendChild(h);
+  });
+
+  // データ行: 1限・2限
+  JIGEN.forEach(jigen => {
+    // 行ラベル
+    const lbl = document.createElement('div');
+    lbl.className = 'day-grid-label';
+    lbl.textContent = jigen.replace('限目', '限');
+    grid.appendChild(lbl);
+
+    COLS.forEach(([, g, b, ku, cls]) => {
+      const key = `${g}|${b}|${ku||''}|${jigen}`;
+      const ev = evMap[key];
+      const cell = document.createElement('div');
+      if (ev) {
+        cell.className = `day-cell has-ev ${cls}${b==='全日部'?' zenjibu':''}`;
+        const occ = getOccurrence(ev);
+        cell.innerHTML =
+          `<div class="dc-subject">${ev.km}</div>` +
+          `<div class="dc-teacher">${ev.k||'未定'}</div>` +
+          (occ ? `<div class="dc-occ">第${occ}回</div>` : '');
+      } else {
+        cell.className = 'day-cell';
+      }
+      grid.appendChild(cell);
+    });
+  });
 
   document.getElementById('modal-overlay').classList.add('open');
 }
