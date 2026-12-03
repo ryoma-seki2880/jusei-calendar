@@ -1671,14 +1671,10 @@ function openDayModal(dateStr, year, month, day, events) {
   const monthNames = ['','1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
   const dowNames = ['日','月','火','水','木','金','土'];
   const d = new Date(year, month-1, day);
-
   document.getElementById('modal-date').textContent =
     `${year}年${monthNames[month]}${day}日（${dowNames[d.getDay()]}）`;
-
   const grid = document.getElementById('modal-events');
   grid.innerHTML = '';
-
-  // 列定義: [ラベル, 学年key, 部key, 組key, cssクラス]
   const COLS = [
     ['1年\n午前', '1学年', '午前部', null,  'g1'],
     ['1年\n午後', '1学年', '午後部', null,  'g1'],
@@ -1690,14 +1686,9 @@ function openDayModal(dateStr, year, month, day, events) {
     ['3年午前\n2組', '3学年', '午前部', '2組', 'g3'],
     ['3年\n午後', '3学年', '午後部', null,  'g3'],
   ];
-  const JIGEN = ['1限目', '2限目'];
-
-  // eventsをキーで引けるMapに変換: "g|b|ku|j" -> ev
-  const evMap = {};
-  events.forEach(ev => {
-    const key = `${ev.g}|${ev.b}|${ev.ku||''}|${ev.j}`;
-    evMap[key] = ev;
-  });
+  // 表示行: 全日部の1〜4限を基準。午後部の1限=3限、2限=4限に対応させる。
+  const periodNo = ev => parseInt(ev.j, 10) || 1;
+  const rowOf = ev => ev.b === '午後部' ? periodNo(ev) + 2 : periodNo(ev);
 
   if (events.length === 0) {
     grid.style.display = 'block';
@@ -1707,10 +1698,20 @@ function openDayModal(dateStr, year, month, day, events) {
   }
   grid.style.display = '';
 
-  // ヘッダー行: 空コーナー + 9列
-  const corner = document.createElement('div');
-  corner.className = 'day-grid-head';
-  grid.appendChild(corner);
+  // 列ごとにイベントを振り分け（組指定のない列は組を問わず該当）
+  const cellMap = {}; // `${colIdx}|${row}` -> [ev]
+  let maxRow = 4;
+  events.forEach(ev => {
+    const ci = COLS.findIndex(([, g, b, ku]) =>
+      g === ev.g && b === ev.b && (ku === null || ku === (ev.ku || '')));
+    if (ci < 0) return;
+    const row = rowOf(ev);
+    if (row > maxRow) maxRow = row;
+    (cellMap[`${ci}|${row}`] = cellMap[`${ci}|${row}`] || []).push(ev);
+  });
+
+  // ヘッダー行
+  grid.appendChild(Object.assign(document.createElement('div'), { className: 'day-grid-head' }));
   COLS.forEach(([label,,,,cls]) => {
     const h = document.createElement('div');
     h.className = `day-grid-head ${cls}`;
@@ -1719,32 +1720,29 @@ function openDayModal(dateStr, year, month, day, events) {
     grid.appendChild(h);
   });
 
-  // データ行: 1限・2限
-  JIGEN.forEach(jigen => {
-    // 行ラベル
+  // データ行（1限〜4限、必要なら5限以降も）
+  for (let row = 1; row <= maxRow; row++) {
     const lbl = document.createElement('div');
     lbl.className = 'day-grid-label';
-    lbl.textContent = jigen.replace('限目', '限');
+    lbl.textContent = `${row}限`;
     grid.appendChild(lbl);
-
-    COLS.forEach(([, g, b, ku, cls]) => {
-      const key = `${g}|${b}|${ku||''}|${jigen}`;
-      const ev = evMap[key];
+    COLS.forEach(([, g, b, ku, cls], ci) => {
       const cell = document.createElement('div');
-      if (ev) {
+      const evs = cellMap[`${ci}|${row}`];
+      if (evs && evs.length) {
         cell.className = `day-cell has-ev ${cls}${b==='全日部'?' zenjibu':''}`;
-        const occ = getOccurrence(ev);
-        cell.innerHTML =
-          `<div class="dc-subject">${ev.km}</div>` +
-          `<div class="dc-teacher">${ev.k||'未定'}</div>` +
-          (occ ? `<div class="dc-occ">第${occ}回</div>` : '');
+        cell.innerHTML = evs.map(ev => {
+          const occ = getOccurrence(ev);
+          return `<div class="dc-subject">${ev.km}</div>` +
+                 `<div class="dc-teacher">${ev.k||'未定'}</div>` +
+                 (occ ? `<div class="dc-occ">第${occ}回</div>` : '');
+        }).join('<hr style="border:0;border-top:1px dashed currentColor;opacity:.3;margin:3px 0;width:100%">');
       } else {
         cell.className = 'day-cell';
       }
       grid.appendChild(cell);
     });
-  });
-
+  }
   document.getElementById('modal-overlay').classList.add('open');
 }
 
